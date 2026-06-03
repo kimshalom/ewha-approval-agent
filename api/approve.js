@@ -1,6 +1,6 @@
 // Vercel Serverless Function — /api/approve
-// 브라우저가 직접 Anthropic을 호출하지 않고, 이 함수가 서버 측에서
-// 환경변수(ANTHROPIC_API_KEY)로 안전하게 호출합니다.
+// 브라우저가 직접 Gemini를 호출하지 않고, 이 함수가 서버 측에서
+// 환경변수(GEMINI_API_KEY)로 안전하게 호출합니다.
 
 const ET_CONTEXT = `
 [교육공학과 자체 개설 과목 — 자과 과목이므로 당연히 수강 가능]
@@ -42,9 +42,9 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return res.status(500).json({ error: '서버에 ANTHROPIC_API_KEY 환경변수가 설정되지 않았습니다.' });
+    return res.status(500).json({ error: '서버에 GEMINI_API_KEY 환경변수가 설정되지 않았습니다.' });
   }
 
   const { text, level } = req.body || {};
@@ -55,29 +55,25 @@ export default async function handler(req, res) {
   const userMsg = `[학생 구분: ${level || '학부생'}]\n수강 희망 과목 요청: "${text}"`;
 
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        // 단순 분류 작업이라 빠르고 저렴한 Haiku 4.5 사용.
-        // 더 정교한 판단을 원하면 'claude-sonnet-4-6' 등으로 교체 가능.
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: 1000,
-        system: SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: userMsg }]
-      })
-    });
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ role: 'user', parts: [{ text: userMsg }] }],
+          generationConfig: { maxOutputTokens: 1000, temperature: 0.1 }
+        })
+      }
+    );
 
     const data = await r.json();
     if (data.error) {
-      return res.status(502).json({ error: data.error.message || 'Anthropic API 오류' });
+      return res.status(502).json({ error: data.error.message || 'Gemini API 오류' });
     }
 
-    let raw = (data.content || []).map(b => (b.type === 'text' ? b.text : '')).join('').trim();
+    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
     raw = raw.replace(/```json|```/g, '').trim();
 
     let parsed;
