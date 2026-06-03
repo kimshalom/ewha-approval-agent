@@ -1,0 +1,10 @@
+{
+  "name": "ewha-et-approval-agent",
+  "version": "1.0.0",
+  "description": "이화여대 교육공학과 학과장 수강 승인 에이전트",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": "20.x"
+  }
+}
